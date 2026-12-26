@@ -81,14 +81,28 @@ def yahoo_daily(symbols):
     return out
 
 
+QUOTE = {}      # 종목별 마지막 체결 시각(UTC 초). 화면의 지연 표시에 쓴다
+
+
+def _quote_time(tk):
+    """야후가 알려주는 마지막 체결 시각. 형식이 바뀌어도 시세 수집은 계속한다"""
+    try:
+        v = tk.history_metadata.get("regularMarketTime")
+        return int(v.timestamp()) if hasattr(v, "timestamp") else int(v)
+    except Exception:
+        return None
+
+
 def yahoo_15m(symbols):
     import yfinance as yf
     out = {}
     for s in symbols:
         for i in range(3):
             try:
-                d = yf.Ticker(s).history(period="60d", interval="15m", prepost=False, auto_adjust=False, actions=False)
+                tk = yf.Ticker(s)
+                d = tk.history(period="60d", interval="15m", prepost=False, auto_adjust=False, actions=False)
                 if len(d):
+                    QUOTE[s] = _quote_time(tk)
                     d = _clean(d)
                     d.index = d.index.tz_convert(NY)
                     out[s] = d

@@ -341,11 +341,15 @@ export class RadarChart {
     this.live(this.livePrice);
   }
 
+  /** 24시간 시세 선. 체결마다 불리므로 선을 새로 만들지 않고 값만 옮긴다 */
   live(p) {
     this.livePrice = p;
-    if (!this.S) return;
-    if (this.liveLine) { try { this.S.k.removePriceLine(this.liveLine); } catch { /* 이미 지워짐 */ } this.liveLine = null; }
-    if (p) this.liveLine = this.S.k.createPriceLine({ price: p, color: this.T.vix, lineWidth: 1, lineStyle: L.LineStyle.Dotted, axisLabelVisible: true, axisLabelColor: this.T.vix, axisLabelTextColor: '#fff' });
+    const k = this.S?.k;
+    if (!k) return;
+    if (this.liveLine && this.liveOn === k && p) { this.liveLine.applyOptions({ price: p }); return; }
+    if (this.liveLine && this.liveOn === k) k.removePriceLine(this.liveLine);
+    this.liveOn = k;
+    this.liveLine = p ? k.createPriceLine({ price: p, color: this.T.vix, lineWidth: 1, lineStyle: L.LineStyle.Dotted, axisLabelVisible: true, axisLabelColor: this.T.vix, axisLabelTextColor: '#fff' }) : null;
   }
 
   applyPanes() {

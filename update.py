@@ -9,6 +9,7 @@ import csv
 import json
 import math
 import os
+import re
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from datetime import datetime, timedelta, timezone
@@ -207,6 +208,24 @@ def headline(core, st):
     return dict(title=t, sub=st["text"])
 
 
+def sources(m15, cb, cn, aa, fr):
+    """화면의 연동 상태에 쓰는 시각과 날짜. 시세는 마지막 체결 시각, 나머지는 자료의 기준일"""
+    iso = lambda k: datetime.fromtimestamp(fetch.QUOTE[k], timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ") if fetch.QUOTE.get(k) else None
+    day = lambda s: str(s.dropna().index[-1].date()) if s is not None and s.notna().any() else None
+    fd = [d for d in (day(v) for v in fr.values()) if d]
+    return dict(quote=iso(C.CORE[0]), vix=iso("^VIX"), cboe=day(cb["VIX"]["Close"]) if "VIX" in cb else None,
+                cnn=day(cn["fg"]), aaii=day(aa["bear"]), fred=max(fd) if fd else None)
+
+
+def schedule():
+    """예약 시각은 GitHub 설정 파일에만 적고 여기서 읽는다"""
+    try:
+        with open(os.path.join(ROOT, ".github", "workflows", "update.yml"), encoding="utf-8") as f:
+            return re.findall(r"cron:\s*'([^']+)'", f.read())
+    except OSError:
+        return []
+
+
 # ── 실제 추천 기록 ───────────────────────────────────────────────────
 FIELDS = ["date", "id", "close", "score", "act", "s1", "s2", "tp_lo", "tp_hi", "stop"]
 
@@ -342,6 +361,7 @@ def main(argv):
     core_f = {i: frames[i] for i in (tid(k) for k in C.CORE)}
     core_x = {i: feats[i] for i in core_f}
     save("home.json", dict(updated=datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"), asof=str(asof.date()), open=bool(is_open), notes=notes,
+                           src=sources(m15, cb, cn, aa, fr), cron=schedule(), cal=dict(off=C.HOLIDAYS, half=C.HALF_DAYS),
                            head=headline(cards, st), vix=st, sent=sentiment(m, aa, cn), fear_n=int(r["fear_n"]), greed_n=int(r["greed_n"]),
                            cnn=dict(now=num(cn["now"], 0), week=num(cn["week"], 0), month=num(cn["month"], 0), parts=cn["parts"]),
                            macro=macro(m), core=cards, rank=rank, events=ev, rule=dict(buy=C.BUY, wait=C.WAIT, base=C.SCORE_BASE, stop=C.RULE["stop"]), act=ACT))

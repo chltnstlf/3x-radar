@@ -59,17 +59,26 @@ function vixTape(x) {
     h('p.trail', {}, '한 달 전 ', num(x.m1.toFixed(1)), ', 1주 전 ', num(x.w1.toFixed(1)), ', 지금 ', num(x.v.toFixed(1)), '. ', x.chips.length ? h('b', {}, x.chips.join(', ')) : '특이 신호 없음'));
 }
 
+/** 가격 눈금: 왼쪽 손절, 초록 매수, 주황 익절. 흰 막대가 지금 가격이고 실시간으로 움직인다 */
+const span = (L, p) => [Math.min(L.stop, L.s2, p) * 0.985, Math.max(L.tp_hi, p, L.r1) * 1.015];
+const buyZone = (L) => [L.s1 * 0.98, L.s1 * 1.03];
 function ladder(c) {
-  const L = c.lv, lo = Math.min(L.stop, L.s2, c.price) * 0.985, hi = Math.max(L.tp_hi, c.price, L.r1) * 1.015;
-  const at = (v) => ((v - lo) / (hi - lo)) * 100, box = (a, b) => `left:${at(a)}%;width:${Math.max(1, at(b) - at(a))}%`;
-  return [
-    h('div.ladder', { 'aria-hidden': 'true' }, h('i.t', { style: `left:${at(L.stop)}%` }), h('i.buy', { style: box(L.s1 * 0.98, L.s1 * 1.03) }),
-      h('i.t', { style: `left:${at(L.r1)}%` }), h('i.tp', { style: box(L.tp_lo, L.tp_hi) }), h('i.cur', { style: `left:${at(c.price)}%` })),
-    h('dl.lv', {},
-      [['손절', short(L.stop)], ['매수', `${short(L.s1 * 0.98)}~${short(L.s1 * 1.03)}`, '--go'], ['저항', short(L.r1)], ['익절', `${short(L.tp_lo)}~${short(L.tp_hi)}`, '--hot']]
-        .map(([k, v, col]) => h('div', {}, h('dt', {}, h('i', { style: col ? `background:var(${col})` : '' }), k), h('dd', {}, v)))),
-  ];
+  const L = c.lv, [lo, hi] = span(L, c.price), at = (v) => ((v - lo) / (hi - lo)) * 100, box = (a, b) => `left:${at(a)}%;width:${Math.max(1.5, at(b) - at(a))}%`;
+  return h('div.ladder', { 'aria-hidden': 'true' }, h('i.t', { style: `left:${at(L.stop)}%` }), h('i.buy', { style: box(...buyZone(L)) }),
+    h('i.t', { style: `left:${at(L.r1)}%` }), h('i.tp', { style: box(L.tp_lo, L.tp_hi) }), h('i.cur', { 'data-f': 'cur', style: `left:${at(c.price)}%` }));
 }
+const range2 = (a, b) => `${short(a)}~${short(b)}`;
+function levels(c, all) {
+  const L = c.lv, it = [['손절', short(L.stop), 'stop'], ['매수', range2(...buyZone(L)), 'buy', '--go'], all && ['저항', short(L.r1), 'r1'], ['익절', range2(L.tp_lo, L.tp_hi), 'tp', '--hot']].filter(Boolean);
+  return h('dl.lv' + (all ? '.all' : ''), {}, it.map(([k, v, f, col]) => h('div', {}, h('dt', {}, h('i', { style: col ? `background:var(${col})` : '' }), k), h('dd', {}, v), h('dd.gap', { 'data-f': f }))));
+}
+/** 지금 가격에서 그 가격대까지 남은 거리 */
+function gapText(p, a, b = a) {
+  if (p >= a && p <= b) return a === b ? '지금 가격' : '지금 구간 안';
+  const d = ((p > b ? b : a) / p - 1) * 100, t = Math.abs(d) < 10 ? Math.abs(d).toFixed(1) : Math.abs(d).toFixed(0);
+  return `${t}% ${d < 0 ? '아래' : '위'}`;
+}
+const quoteBox = (r) => h('div.q', {}, h('div.now', {}, h('b.px', { 'data-f': 'px' }), h('span.chg', { 'data-f': 'chg' })), h('div.sub', {}, h('span.age', { 'data-f': 'age' }), h('span', { 'data-f': 'ref' })));
 function meter(s, a) {
   return h('div.meter' + (s >= H.rule.buy ? '.on' : ''), { 'aria-hidden': 'true' }, h('i', { style: `width:${s}%` }), h('u', { style: `left:${H.rule.wait}%` }), h('u', { style: `left:${H.rule.buy}%` }));
 }
@@ -88,12 +97,10 @@ const nextLine = (c) => {
   return [c.act === 'rest' ? '새로 사지 않습니다. ' : '', o.why, '.'];
 };
 function card(c) {
-  return h('a.card' + (c.act === 'rest' ? '.idle' : ''), { href: '#/c/' + c.id },
-    h('div.row', {}, h('b.tk', {}, c.id), h('span.nm', {}, c.name), c.tags.map((t) => h('span.tag', {}, t)), pill(c.act)),
-    h('div.row.pr', {}, h('b.px', {}, price(c.price)), h('span.chg.' + dir(c.chg), {}, sgn(c.chg)), h('span.live', { 'data-live': c.id })),
-    ladder(c),
-    h('div.sc', {}, h('b', {}, c.score + '점'), meter(c.score), h('small', {}, `${H.rule.buy}점부터 매수`)),
-    h('p.say', {}, nextLine(c)), pastLine(c));
+  const go = c.act === 'buy' || c.act === 'small' || c.opts.some((o) => o.st === 'fire');
+  return h('a.card' + (c.act === 'rest' ? '.idle' : ''), { href: '#/c/' + c.id, 'data-live': c.id },
+    h('div.row', {}, h('b.tk', {}, c.id), h('span.nm', {}, c.name), c.tags.map((t) => h('span.tag', {}, t)), h('span.pt', {}, c.score + '점'), pill(c.act)),
+    quoteBox(c), ladder(c), levels(c), go ? h('p.say', {}, nextLine(c)) : null);
 }
 let group = '전체', more = false;
 function rankList() {
@@ -111,49 +118,222 @@ function rankList() {
 }
 const drawRank = () => $('#rank').replaceChildren(...rankList().filter(Boolean));
 
-/** 예약 실행이 멈추면 알린다: 평소 가장 긴 공백은 주말 58시간, 장중에는 15분 간격 */
-function staleNote() {
-  const now = new Date(), h0 = (now - new Date(H.updated)) / 36e5, wd = now.getUTCDay(), hr = now.getUTCHours();
-  const open = wd >= 1 && wd <= 5 && hr >= 16 && hr < 21;
-  return h0 > 62 || (open && h0 > 3) ? h('p.notes', {}, `자동 갱신이 ${Math.round(h0)}시간째 없습니다. 아래 값은 ${+H.asof.slice(5, 7)}월 ${+H.asof.slice(8)}일 기준입니다.`) : null;
-}
 function drawHome() {
-  const e = $('#v-home');
   const top = H.rank.filter((r) => (r.act === 'buy' || r.act === 'small') && !r.core);
-  e.replaceChildren(
-    h('div.verdict', {}, h('h2', {}, H.head.title), h('p', {}, H.head.sub.join(' ')),
+  $('#v-home').replaceChildren(
+    h('button.facts', { type: 'button', 'aria-haspopup': 'dialog', onclick: openSheet },
+      h('span', {}, h('small', {}, '추천 계산'), h('b', { id: 'f-calc' }), h('em', { id: 'f-calc2' })),
+      h('span', {}, h('small', {}, '미국장'), h('b', { id: 'f-mkt' }), h('em', { id: 'f-mkt2' }))),
+    h('div.verdict', {}, h('h2', {}, H.head.title),
       top.length ? h('p', {}, h('b', {}, top.slice(0, 5).map((r) => r.id).join(', ')), `${top.length > 5 ? ` 등 ${top.length}개` : ''}는 지지선에서 반등해 ${top.every((r) => r.act === 'small') ? '소액 매수' : '매수'} 신호가 나왔습니다.`) : null,
-      staleNote(), H.notes.length ? h('p.notes', {}, `이번에 새로 받지 못한 자료: ${H.notes.join(', ')}`) : null,
-      vixTape(H.vix)),
+      H.notes.length ? h('p.notes', {}, `이번에 새로 받지 못한 자료: ${H.notes.join(', ')}`) : null),
     h('div.cards', {}, H.core.map(card)),
-    h('section.sec', {}, h('header', {}, h('h2', {}, '전체 추천 순위'), h('p', {}, '같은 점수표를 모든 종목에 적용했습니다. 누르면 차트가 열립니다.')), h('div', { id: 'rank' }, rankList())),
+    h('p.cap', {}, `흰 막대가 지금 가격입니다. ${H.rule.buy}점부터 매수, ${H.rule.wait}점 미만은 쉬기. 카드를 누르면 차트와 점수 내역이 열립니다.`),
+    h('section.sec.mood', {}, h('header', {}, h('h2', {}, `VIX ${H.vix.v.toFixed(1)}, ${H.vix.zone} 구간`), h('p', {}, H.head.sub.join(' '))), vixTape(H.vix)),
+    h('section.sec', {}, h('header', {}, h('h2', {}, '전체 추천 순위'), h('p', {}, h('span', { id: 'f-rank' }), ' 누르면 차트가 열립니다.')), h('div', { id: 'rank' }, rankList())),
     h('section.sec', {}, h('header', {}, h('h2', {}, '다가오는 발표'), h('p', {}, '발표 24시간 전부터는 권장 비중을 절반으로 줄입니다.')),
       h('div.list', {}, H.events.slice(0, 5).map((v, i) => h('div.ev', { style: i ? 'border-top:1px solid var(--line)' : '' }, h('span.n', {}, v.kst), h('span', {}, v.name), h('small', {}, dday(v.t)))))));
-  drawLive();
+  drawLive(); drawStatus();
 }
 const day0 = (t) => new Date(t).setHours(0, 0, 0, 0);
 const dday = (t) => { const d = Math.round((day0(t) - day0(Date.now())) / 864e5); return d <= 0 ? '오늘' : d === 1 ? '내일' : d + '일 뒤'; };
 
-/* ── 24시간 시세 (바이낸스 선물, 브라우저에서 직접) ─────────── */
-const live = {};
-async function pollLive() {
-  const want = [...new Set([...H.core, ...H.rank.filter((r) => r.id === view.id)])].filter((r) => r.live && r.lb);
-  await Promise.all(want.map(async (r) => {
+/* ── 미국장 시간 ───────────────────────────────────── */
+const nyFmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hourCycle: 'h23', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+function ny(ms) {
+  const p = Object.fromEntries(nyFmt.formatToParts(ms).map((x) => [x.type, x.value]));
+  return { day: `${p.year}-${p.month}-${p.day}`, min: p.hour * 60 + +p.minute, utc: Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute, p.second) };
+}
+/** 뉴욕 날짜와 분 → 실제 시각. 서머타임은 그날 정오의 시차로 맞춘다 */
+function nyTime(day, min) {
+  const g = Date.parse(day + 'T17:00:00Z');
+  return Date.parse(day + 'T00:00:00Z') + min * 6e4 - (ny(g).utc - g);
+}
+const addDay = (day, n) => new Date(Date.parse(day + 'T00:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+const trades = (day) => ![0, 6].includes(new Date(day + 'T00:00:00Z').getUTCDay()) && !H.cal?.off.includes(day);
+const closeMin = (day) => (H.cal?.half.includes(day) ? 780 : 960);
+function market(ms) {
+  const { day, min } = ny(ms), on = trades(day), end = closeMin(day);
+  const k = !on ? 'off' : min < 240 ? 'night' : min < 570 ? 'pre' : min < end ? 'reg' : min < (end === 780 ? 1020 : 1200) ? 'post' : 'night';
+  let n = on && min < 570 ? day : addDay(day, 1), l = on && min >= end ? day : addDay(day, -1);
+  while (!trades(n)) n = addDay(n, 1);
+  while (!trades(l)) l = addDay(l, -1);
+  return { k, day, name: { off: '휴장', night: '장 마감', pre: '프리마켓', reg: '정규장', post: '애프터마켓' }[k], end: nyTime(day, end), open: nyTime(n, 570), last: l, lastEnd: nyTime(l, closeMin(l)) };
+}
+
+/* ── 시간 표현 ──────────────────────────────────────── */
+const ago = (ms) => (ms < 1500 ? '방금' : ms < 6e4 ? `${Math.floor(ms / 1e3)}초 전` : ms < 36e5 ? `${Math.floor(ms / 6e4)}분 전` : ms < 864e5 ? `${Math.floor(ms / 36e5)}시간 전` : `${Math.floor(ms / 864e5)}일 전`);
+const lasts = (ms) => { const m = Math.max(1, Math.ceil(ms / 6e4)), d = Math.floor(m / 1440), hr = Math.floor((m % 1440) / 60); return d ? `${d}일 ${hr}시간` : hr ? `${hr}시간 ${m % 60}분` : `${m}분`; };
+const hm = (ms) => { const d = new Date(ms); return `${d.getHours()}:${String(d.getMinutes()).padStart(2, '0')}`; };
+const when = (ms, now) => (day0(ms) === day0(now) || ms - now < 432e5 ? '' : '일월화수목금토'[new Date(ms).getDay()] + '요일 ') + hm(ms);
+const md = (s) => (s ? `${+s.slice(5, 7)}월 ${+s.slice(8, 10)}일` : '–');
+
+/* ── 추천 계산 예약과 지연 ─────────────────────────────── */
+const field = (f, v) => f === '*' || f.split(',').some((x) => { const [a, b = a] = x.split('-').map(Number); return v >= a && v <= b; });
+/** 예약(UTC) 목록에서 다음 실행 시각과, 마지막 계산 뒤 처음으로 놓친 실행 시각 */
+function runs(ms) {
+  const key = Math.floor(ms / 6e4);
+  if (runs.key === key && runs.of === H.updated) return runs.val;
+  const up = Date.parse(H.updated);
+  let miss = null, next = null;
+  for (let d = -5; d <= 5; d++) {
+    const day = Date.parse(new Date(ms).toISOString().slice(0, 10)) + d * 864e5, wd = new Date(day).getUTCDay();
+    for (const c of H.cron || []) {
+      const [m, hr, , , w] = c.split(' ');
+      if (!field(w, wd)) continue;
+      for (let i = 0; i < 24; i++) if (field(hr, i)) for (let j = 0; j < 60; j++) if (field(m, j)) {
+        const t = day + i * 36e5 + j * 6e4;
+        if (t > ms) next = Math.min(next ?? Infinity, t); else if (t > up) miss = Math.min(miss ?? Infinity, t);
+      }
+    }
+  }
+  runs.key = key; runs.of = H.updated;
+  return (runs.val = { miss, next });
+}
+/** 추천이 어느 시점 시세로 계산됐는지. 예약보다 10분 넘게 늦으면 알린다 */
+function calcState(ms) {
+  const m = market(ms), up = Date.parse(H.updated), { miss, next } = runs(ms), late = miss ? ms - miss : 0;
+  const nxt = next ? `다음 ${when(next, ms)}` : '';
+  if (m.k === 'reg' && H.asof === m.day) {
+    const age = ms - Date.parse(H.src?.quote || H.updated);
+    return late > 6e5 ? { s: 'slow', a: `${ago(age)} 시세`, b: `예약보다 ${lasts(late)} 늦음`, age } : { s: 'ok', a: `${ago(age)} 시세`, b: nxt, age };
+  }
+  if (H.asof >= m.last && up >= m.lastEnd) return { s: 'ok', a: `${md(H.asof)} 종가`, b: m.k === 'reg' ? '장중 계산 대기' : '반영 완료' };
+  return late > 6e5 ? { s: 'slow', a: `${md(H.asof)} 시세`, b: `예약보다 ${lasts(late)} 늦음` } : { s: 'ok', a: `${md(H.asof)} 시세`, b: next ? `${when(next, ms)} 종가 반영` : '' };
+}
+
+/* ── 24시간 시세: 바이낸스 선물 체결을 웹소켓으로 받고, 막히면 10초마다 조회한다 ── */
+const FAPI = 'https://fapi.binance.com/fapi/v1/';
+const feed = { px: {}, beat: 0, ok: 0, polled: 0, synced: 0, off: null, lags: [], tries: 0, again: 0 };
+const clock = () => Date.now() + (feed.off || 0);     // 휴대폰 시계가 틀려도 지연을 바로 재도록 서버 시각에 맞춘다
+const wanted = () => [...H.core, ...H.rank.filter((r) => r.id === view.id && !r.core)].filter((r) => r.live && r.lb);
+const symbols = () => [...new Set(wanted().map((r) => r.live))];
+const lag = () => { const a = [...feed.lags].sort((x, y) => x - y); return a.length && feed.off != null ? Math.max(0, a[a.length >> 1]) : null; };
+function feedState() {
+  const now = Date.now();
+  if (feed.beat && now - feed.beat < 8000) return 'live';
+  if (feed.ok && now - feed.ok < 30000) return 'poll';
+  return now - boot.at < 6000 ? 'wait' : 'off';
+}
+function tick(sym, f, t) {
+  if (!(f > 0) || t < (feed.px[sym]?.t || 0)) return;
+  feed.px[sym] = { f, t };
+  if (!tick.due) tick.due = setTimeout(() => { tick.due = 0; drawLive(); }, 200);
+}
+async function syncClock() {
+  feed.synced = Date.now();
+  try {
+    const a = Date.now(), j = await (await fetch(FAPI + 'time', { cache: 'no-store', signal: AbortSignal.timeout(6000) })).json(), b = Date.now();
+    if (b - a < 3000) { feed.off = j.serverTime - (a + b) / 2; feed.lags = []; }
+  } catch { /* 시각을 못 받으면 지연 숫자를 숨긴다 */ }
+}
+async function poll() {
+  feed.polled = Date.now();
+  await Promise.all(symbols().map(async (s) => {
     try {
-      const j = await (await fetch('https://fapi.binance.com/fapi/v1/ticker/price?symbol=' + r.live, { signal: AbortSignal.timeout(8000) })).json();
-      const f = parseFloat(j.price);
-      if (f > 0) { const ch = (f / r.lb - 1) * r.lx; live[r.id] = { p: r.price * (1 + ch), ch: ch * 100, est: r.lx !== 1 }; }
-    } catch { /* 시세가 없으면 표시하지 않음 */ }
+      const j = await (await fetch(FAPI + 'ticker/price?symbol=' + s, { cache: 'no-store', signal: AbortSignal.timeout(8000) })).json();
+      if (j.price) { feed.ok = Date.now(); tick(s, +j.price, j.time); }
+    } catch { /* 다음 조회에서 다시 */ }
   }));
-  drawLive();
+  drawStatus();
 }
+function connect() {
+  const L = symbols(), key = L.join();
+  if (!L.length || (feed.key === key && feed.ws && feed.ws.readyState < 2)) return;
+  const old = feed.ws, path = [...L.map((s) => s.toLowerCase() + '@aggTrade'), L[0].toLowerCase() + '@markPrice@1s'].join('/');
+  let w;
+  try { w = new WebSocket('wss://fstream.binance.com/market/stream?streams=' + path); } catch { return; }
+  feed.ws = w; feed.key = key; feed.made = Date.now();
+  w.onopen = () => { feed.tries = 0; old?.close(); };
+  w.onmessage = (e) => {
+    const d = JSON.parse(e.data).data;
+    if (!d || feed.ws !== w) return;
+    feed.beat = Date.now();
+    if (d.E) { feed.lags.push(clock() - d.E); if (feed.lags.length > 9) feed.lags.shift(); }
+    if (d.e === 'aggTrade') tick(d.s, +d.p, d.T);
+  };
+  w.onclose = () => { if (feed.ws === w) { feed.ws = null; feed.again = Date.now() + Math.min(30000, 1000 * 2 ** feed.tries++); } };
+}
+/** 1초마다: 끊긴 연결을 다시 잇고, 이어질 때까지 조회로 대신한다 */
+function pulse() {
+  if (!H || document.visibilityState !== 'visible') return;
+  const now = Date.now();
+  if (feed.ws && now - Math.max(feed.beat, feed.made) > 8000) { const w = feed.ws; feed.ws = null; feed.again = now + Math.min(30000, 1000 * 2 ** feed.tries++); w.close(); }
+  if (now >= feed.again) connect();
+  if (feedState() !== 'live' && now - feed.polled > 10000) poll();
+  if (now - feed.synced > (feed.off == null || lag() > 3000 ? 30000 : 6e5)) syncClock();
+  drawLive(); drawStatus();
+}
+
+/** 화면에 보일 가격 하나: 실시간이 있으면 실시간, 없으면 마지막 정규장 가격 */
+function quote(r) {
+  const m = market(clock()), today = m.k === 'reg' && H.asof === m.day, q = r.live && r.lb ? feed.px[r.live] : null;
+  if (!q || feedState() === 'off') return { p: r.price, ch: r.chg, live: false, today };
+  const p = r.price * (1 + (q.f / r.lb - 1) * r.lx), base = today ? r.price / (1 + r.chg / 100) : r.price;
+  return { p, ch: (p / base - 1) * 100, live: true, est: r.lx !== 1, t: q.t, today };
+}
+const setText = (e, t) => { if (e && e.textContent !== t) e.textContent = t; };
 function drawLive() {
+  if (!H) return;
   document.querySelectorAll('[data-live]').forEach((e) => {
-    const v = live[e.dataset.live];
-    e.replaceChildren(...(v ? [h('i'), v.est ? '24시간 약 ' : '24시간 ', num(price(v.p)), ' ', num(sgn(v.ch, 1), dir(v.ch))] : []));
+    const id = e.dataset.live, r = id === 'VIX' ? { price: H.vix.v, chg: H.vix.chg } : H.rank.find((x) => x.id === id);
+    if (!r) return;
+    const v = quote(r), f = (k) => e.querySelector(`[data-f=${k}]`), px = f('px');
+    if (px) {                                   // 아래 상세 칸에는 가격 없이 남은 거리만 있다
+      const was = +px.dataset.v, chg = f('chg'), age = f('age');
+      if (v.live && was && price(was) !== price(v.p)) { px.classList.remove('hit-up', 'hit-down'); void px.offsetWidth; px.classList.add(v.p > was ? 'hit-up' : 'hit-down'); }
+      if (v.live) px.dataset.v = v.p;
+      setText(px, price(v.p));
+      chg.className = 'chg ' + dir(+v.ch.toFixed(2)); setText(chg, sgn(v.ch, 2));
+      age.dataset.s = v.live ? 'live' : 'none';
+      setText(age, v.live ? `${ago(clock() - v.t)} 체결${v.est ? ', 추정' : ''}` : !r.live ? '정규장 시세만 있음' : feedState() === 'wait' ? '연결 중' : '실시간 시세 없음');
+      setText(f('ref'), v.live ? `${v.today ? '정규장' : '종가'} ${price(r.price)}` : `${md(H.asof)} ${v.today ? '장중' : '종가'}`);
+    }
+    const L = r.lv;
+    if (L) {
+      const [lo, hi] = span(L, r.price), cur = f('cur');
+      if (cur) cur.style.left = Math.max(0, Math.min(100, ((v.p - lo) / (hi - lo)) * 100)) + '%';
+      const put = (k, a, b) => setText(f(k), gapText(v.p, a, b));
+      put('stop', L.stop); put('buy', ...buyZone(L)); put('tp', L.tp_lo, L.tp_hi);
+      if (f('r1')) put('r1', L.r1);
+    }
   });
-  if (chart && view.id) chart.live(live[view.id]?.p);
+  if (chart && view.id && view.id !== 'VIX') { const v = quote(H.rank.find((x) => x.id === view.id)); chart.live(v.live ? v.p : undefined); }
 }
+
+/* ── 연동 상태 표시 ───────────────────────────────────── */
+function linkText() {
+  const s = feedState(), g = lag();
+  return { s, t: { live: g == null ? '실시간' : `실시간, ${g < 950 ? Math.max(0.1, g / 1000).toFixed(1) : Math.round(g / 1000)}초 지연`, poll: '10초마다 갱신', wait: '연결 중', off: '시세 끊김' }[s] };
+}
+function drawStatus() {
+  if (!H) return;
+  const now = clock(), k = linkText(), c = calcState(now), m = market(now), b = $('#link');
+  b.dataset.s = k.s; setText(b.lastElementChild, k.t);
+  const a = $('#f-calc');
+  if (a) {
+    a.dataset.s = c.s; setText(a, c.a); setText($('#f-calc2'), c.b);
+    setText($('#f-mkt'), m.name); setText($('#f-mkt2'), m.k === 'reg' ? `${lasts(m.end - now)} 뒤 마감` : `${lasts(m.open - now)} 뒤 개장`);
+    setText($('#f-rank'), `${md(H.asof)} ${m.k === 'reg' && H.asof === m.day ? '장중' : '종가'} 기준입니다.`);
+  }
+  if ($('#sheet').open) drawSheet(k, c, m, now);
+}
+function drawSheet(k, c, m, now) {
+  const S = H.src || {}, trade = wanted().map((r) => (feed.px[r.live] ? `${r.id} ${ago(now - feed.px[r.live].t)}` : null)).filter(Boolean), est = wanted().filter((r) => r.lx !== 1).map((r) => `${r.id}는 ${r.live.replace('USDT', '')} 선물 등락의 ${r.lx}배로 추정합니다.`);
+  const { next } = runs(now), up = Date.parse(H.updated), reg = m.k === 'reg' && H.asof === m.day;
+  const g = lag(), vixAge = now - Date.parse(S.vix || H.updated);
+  const rows = [
+    [k.s === 'live' ? 'ok' : k.s === 'off' ? 'off' : 'slow', '24시간 시세', k.s === 'live' ? (g == null ? '실시간' : `${(Math.max(10, g) / 1000).toFixed(2)}초 지연`) : k.t,
+      `바이낸스 선물. ${trade.length ? '마지막 체결 ' + trade.join(', ') + '.' : '아직 받은 체결이 없습니다.'}${est.length ? ' ' + est.join(' ') : ''}${k.s === 'off' ? ' 가격은 마지막 정규장 값을 보여줍니다.' : ''}`],
+    [c.s, '정규장 시세와 추천 점수', reg ? ago(c.age) : c.a, `Yahoo Finance. ${reg ? (c.s === 'slow' ? c.b + '. ' : '') : c.b + '. '}장중 15분마다 계산합니다. 마지막 계산 ${ago(now - up)}${next ? `, 다음 ${when(next, now)}` : ''}.`],
+    [c.s, 'VIX', reg ? ago(vixAge) : `${md(S.cboe || H.asof)}`, '장중에는 Yahoo 값, 마감 뒤에는 Cboe 확정값을 씁니다.'],
+    ['day', 'CNN 공포탐욕, 풋콜', md(S.cnn), '미국장이 열린 날마다 바뀝니다.'],
+    ['day', 'AAII 개인심리', md(S.aaii), '매주 목요일에 발표합니다.'],
+    ['day', '금리와 신용 스프레드', md(S.fred), 'FRED. 보통 다음 영업일에 발표합니다.'],
+  ];
+  $('#sheet-b').replaceChildren(h('ul.src', {}, rows.map(([s, n, v, d]) => h('li', { 'data-s': s }, h('i'), h('b', {}, n), h('span.n', {}, v), h('p', {}, d)))));
+}
+function openSheet() { $('#sheet').showModal(); drawStatus(); }
 
 /* ── 차트 ─────────────────────────────────────────── */
 const TF = [['m', '15분'], ['h', '1시간'], ['d', '일봉'], ['w', '주봉']];
@@ -185,19 +365,21 @@ async function drawChart(id, tf) {
     h('div.pick', {}, quick.map((q) => h('a.chip', { href: `#/c/${q}/${tf}`, 'aria-current': q === id ? 'page' : null }, q)),
       h('select', { 'aria-label': '다른 종목', onchange: (v) => v.target.value && (location.hash = `#/c/${v.target.value}/${'dw'.includes(tf) ? tf : 'd'}`) },
         h('option', { value: '' }, '다른 종목'), groups.map((g) => h('optgroup', { label: g }, rest.filter((x) => x.g === g).map((x) => h('option', { value: x.id, selected: x.id === id }, `${x.id} ${x.name}`)))))),
-    h('div.ch-top', {}, h('b.tk', {}, id), h('span.nm', {}, r.name), h('b.px', {}, price(r.price)), h('span.chg.' + dir(r.chg), {}, sgn(r.chg)), r.act ? pill(r.act) : null, h('span.live', { 'data-live': id })),
+    h('div.ch-top', { 'data-live': id }, h('div.row', {}, h('b.tk', {}, id), h('span.nm', {}, r.name), r.score != null ? h('span.pt', {}, r.score + '점') : null, r.act ? pill(r.act) : null), quoteBox(r)),
     h('div.ctl', {}, h('div.tf', { role: 'group', 'aria-label': '봉 간격' }, tfs.map(([k, n]) => h('button', { type: 'button', 'aria-pressed': String(k === tf), onclick: () => (location.hash = `#/c/${id}/${k}`) }, n))),
       h('div.tf.zoom', { role: 'group', 'aria-label': '확대와 축소' }, [['−', '축소', 1.35], ['+', '확대', 0.74]].map(([s, n, f]) => h('button', { type: 'button', 'aria-label': n, title: n, onclick: () => chart?.zoom(f) }, s))),
-      sw.map(([k, n]) => h('button.sw', { type: 'button', 'aria-pressed': String(!off.has(k)), onclick: (v) => {
+      h('button.sw.pickind', { type: 'button', 'aria-expanded': String(!!drawChart.open), 'aria-controls': 'sws', onclick: (v) => { drawChart.open = !drawChart.open; v.currentTarget.setAttribute('aria-expanded', String(drawChart.open)); $('#sws').classList.toggle('open', drawChart.open); } }, '지표 고르기'),
+      h('div.sws' + (drawChart.open ? '.open' : ''), { id: 'sws' }, sw.map(([k, n]) => h('button.sw', { type: 'button', 'aria-pressed': String(!off.has(k)), onclick: (v) => {
         const on = chart.toggle(k); v.currentTarget.setAttribute('aria-pressed', String(on));
         on ? off.delete(k) : off.add(k); store.set('off', [...off]);
-      } }, n))),
+      } }, n)))),
     plot,
     h('div.key', {}, h('span', {}, h('i', { style: 'background:var(--go)' }), isVix ? '극단 공포' : '극단 공포, 거시 순풍'), h('span', {}, h('i', { style: 'background:var(--hot)' }), isVix ? '극단 과열' : '극단 과열, 거시 역풍'),
       isVix ? null : [h('span', {}, h('i', { style: 'background:var(--vix);opacity:.5' }), 'VIX 20 이상 배경'), 'dw'.includes(tf) ? h('span', {}, `초록 화살표는 점수가 ${H.rule.buy}점을 넘은 날`) : null], tf === 'm' || tf === 'h' ? h('span', {}, '한국시간. 점수와 심리지표는 전날 종가 기준') : null,
       r.live ? h('span', {}, h('i', { style: 'background:var(--vix);border-radius:50%' }), r.lx === 1 ? '24시간 선물 시세' : `24시간 추정가. ${r.live.replace('USDT', '')} 선물 등락률의 ${r.lx}배`) : null),
-    h('div', { id: 'detail' }, isVix ? h('p.cap', {}, '자세한 해석은 ', h('a', { href: '#/vix', style: 'text-decoration:underline' }, 'VIX 화면'), '에 있습니다.') : detail(r)));
-  drawLive();
+    h('div', { id: 'detail', 'data-live': isVix ? null : id }, isVix ? h('p.cap', {}, '자세한 해석은 ', h('a', { href: '#/vix', style: 'text-decoration:underline' }, 'VIX 화면'), '에 있습니다.') : detail(r)));
+  drawLive(); connect();
+  if (r.live && !feed.px[r.live]) poll();
   try {
     let d, mk;
     if ('dw'.includes(tf)) {
@@ -209,10 +391,9 @@ async function drawChart(id, tf) {
     chart = new RadarChart(plot);
     for (const k of off) { if (k in chart.over) chart.over[k] = false; else if (k === 'log') chart.log = false; else chart.hidden.add(k); }
     if (isVix) { chart.hidden.add('score'); chart.over.tint = false; }
-    chart.livePrice = live[id]?.p;
     chart.load(d, mk, r);
     plot.classList.remove('wait');
-    if (r.live && !live[id]) pollLive();
+    drawLive();
   } catch (err) { console.error(err); if (plot.isConnected) failed(plot, () => drawChart(id, tf)); }
 }
 function detail(r) {
@@ -221,7 +402,7 @@ function detail(r) {
     h('span.st', {}, { fire: '신호', wait: '대기', off: '해당 없음' }[x.st]), h('p', {}, x.why, x.id === 'D' && r.trig?.fire ? [`. 이 종목에서 이 신호 뒤 20거래일 중앙값 `, num(sgn(r.trig.fire.med, 1)), ', 오른 비율 ', num(r.trig.fire.win + '%'), `. 신호가 없을 때 `, num(sgn(r.trig.none.med, 1)), ', ', num(r.trig.none.win + '%'), r.trig.ok ? '.' : '. 차이가 뚜렷하지 않아 추천에 넣지 않습니다.'] : null)));
   const w = [[H.rule.base, '기본 점수'], ...r.why.map(([t, p]) => [p, t])];
   return h('div.cols', {},
-    h('section.sec', {}, h('header', {}, h('h2', {}, '지금 할 일'), h('p', {}, r.act === 'rest' ? `점수가 ${H.rule.wait}점 아래라 신호가 나와도 새로 사지 않습니다.` : r.act === 'wait' ? (r.opts.length > 1 ? `A나 B가 신호로 바뀌면 소액으로 삽니다. C는 ${H.rule.buy}점부터 씁니다.` : r.trig.ok ? '지지1 반등이 신호로 바뀌면 소액으로 삽니다.' : `점수가 ${H.rule.buy}점을 넘으면 삽니다.`) : `권장 비중 ${r.w}%. ${r.cuts.join(', ')}`)),
+    h('section.sec', {}, levels(r, true), h('header', {}, h('h2', {}, '지금 할 일'), h('p', {}, r.act === 'rest' ? `점수가 ${H.rule.wait}점 아래라 신호가 나와도 새로 사지 않습니다.` : r.act === 'wait' ? (r.opts.length > 1 ? `A나 B가 신호로 바뀌면 소액으로 삽니다. C는 ${H.rule.buy}점부터 씁니다.` : r.trig.ok ? '지지1 반등이 신호로 바뀌면 소액으로 삽니다.' : `점수가 ${H.rule.buy}점을 넘으면 삽니다.`) : `권장 비중 ${r.w}%. ${r.cuts.join(', ')}`)),
       h('div.list', {}, o.map((x, i) => (i && (x.style.borderTop = '1px solid var(--line)'), x))),
       r.rng ? h('p.cap', {}, '하루 예상 변동폭 ', num(`±${r.rng.toFixed(1)}%`), `. 손절 ${H.rule.stop * 100}%는 하루 변동폭의 `, num(hand.toFixed(1) + '배'), hand < 1.6 ? '라 하루 출렁임에도 닿을 수 있습니다.' : '입니다.') : null,
       h('p.cap', {}, `일봉 ${r.trend}, RSI ${r.rsi}, 1년 고점 대비 ${sgn(r.hi, 0)}`)),
@@ -329,7 +510,7 @@ function drawInd() {
     h('div.verdict', {}, h('h2', {}, n >= 3 ? `공포 지표 ${n}개가 동시에 극단입니다` : g >= 3 ? `과열 지표 ${g}개가 동시에 극단입니다` : n || g ? `극단 공포 ${n}개, 극단 과열 ${g}개` : '극단으로 쏠린 지표가 없습니다'),
       h('p', {}, '가이드북 기준으로 여러 지표가 같은 쪽 극단을 함께 찍을 때가 가장 강한 신호입니다. 과거 3개 이상 동시 극단 공포였던 날의 성적은 VIX 화면 표에 있습니다.')),
     h('div.list', {}, H.sent.map((s, i) => h('div.sen', { style: i ? 'border-top:1px solid var(--line)' : '' },
-      h('div.row', {}, h('b', {}, s.name), h('span.dim', {}, STN[s.st]), s.spark.length ? spark(s.spark) : h('span.spark'), h('b.v' + (/[가-힣]/.test(s.val) ? '.k' : ''), {}, s.val)),
+      h('div.row', {}, h('b', {}, s.name), h('span.st' + ({ '-2': '.lo', 2: '.hi' }[s.st] || ''), {}, STN[s.st]), s.spark.length ? spark(s.spark) : h('span.spark'), h('b.v' + (/[가-힣]/.test(s.val) ? '.k' : ''), {}, s.val)),
       h('div.g5', { role: 'img', 'aria-label': `${s.name} ${s.val}, ${STN[s.st]}` }, h('i'), h('i'), h('i'), h('i'), h('i'), h('u', { style: `left:${s.pos}%` })), h('p', {}, s.rule + '.', s.date ? ` ${+s.date.slice(5, 7)}월 ${+s.date.slice(8)}일 기준` : ''))),
       h('div.ends', {}, h('span', {}, '← 공포, 매수 점검'), h('span', {}, '과열, 경계 →'))),
     h('section.sec.side', {}, h('header', {}, h('h2', {}, 'CNN 공포탐욕 속 7개 항목'), h('p', {}, H.cnn.now == null ? '이번에는 자료를 받지 못했습니다.' : `종합 ${H.cnn.now}, 1주 전 ${H.cnn.week}, 한 달 전 ${H.cnn.month}. 0에 가까울수록 공포입니다.`)),
@@ -393,21 +574,18 @@ async function route() {
   if (moved && route.last !== undefined && !(tab === 'chart' && route.last.startsWith('chart'))) scrollTo(0, 0);
   route.last = key;
 }
-function drawAsof() {
-  const u = new Date(H.updated), mm = String(u.getMinutes()).padStart(2, '0');
-  $('#asof').textContent = H.open ? `장중 ${u.getHours()}:${mm}` : `${+H.asof.slice(5, 7)}월 ${+H.asof.slice(8)}일 종가`;
-  $('#asof').title = '갱신 ' + u.toLocaleString('ko-KR');
-}
 function barColor() {
   const c = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
   document.querySelectorAll('meta[name=theme-color]').forEach((m) => (m.content = c));
 }
 async function boot() {
+  boot.at = Date.now();
   barColor();
   try {
     H = await load('home.json', true);
   } catch (e) { console.error(e); failed($('#v-home'), boot); return; }
-  drawAsof(); drawHome(); await route(); pollLive();
+  drawHome(); syncClock(); connect(); poll();
+  await route();
 }
 $('#theme').addEventListener('click', () => {
   const r = document.documentElement, cur = r.dataset.theme || (matchMedia('(prefers-color-scheme:light)').matches ? 'light' : 'dark');
@@ -418,13 +596,33 @@ $('#theme').addEventListener('click', () => {
 });
 addEventListener('hashchange', route);
 wide.addEventListener('change', () => { drawHome(); route(); });
-setInterval(() => document.visibilityState === 'visible' && H && pollLive(), 15000);
-setInterval(async () => {
-  if (document.visibilityState !== 'visible' || !H) return;
-  const old = H.updated, n = await load('home.json', true).catch(() => null);
-  if (!n || n.updated === old) return;
+/** 새 추천이 올라왔으면 화면을 바꾼다 */
+async function refresh() {
+  refresh.at = Date.now();
+  const old = H?.updated, n = await load('home.json', true).catch(() => null);
+  if (!H || !n || n.updated === old) return false;
   H = n;
   for (const k of Object.keys(cache)) if (k !== 'home.json') delete cache[k];
-  drawAsof(); drawHome(); route();
-}, 180000);
+  drawHome(); route();
+  return true;
+}
+setInterval(pulse, 1000);
+setInterval(() => document.visibilityState === 'visible' && H && refresh(), 60000);
+document.addEventListener('visibilitychange', () => {       // 다른 앱에서 돌아오면 바로 다시 연결
+  if (document.visibilityState !== 'visible' || !H) return;
+  if (Date.now() - feed.beat > 3000) { feed.again = 0; feed.tries = 0; feed.key = ''; poll(); }
+  if (Date.now() - (refresh.at || boot.at) > 20000) refresh();
+  pulse();
+});
+$('#link').addEventListener('click', () => H && openSheet());
+$('#sheet-x').addEventListener('click', () => $('#sheet').close());
+$('#sheet').addEventListener('click', (e) => e.target === e.currentTarget && e.currentTarget.close());
+$('#again').addEventListener('click', async (e) => {
+  const b = e.currentTarget;
+  b.disabled = true; b.textContent = '확인 중';
+  feed.key = ''; feed.again = 0; connect();
+  const [isNew] = await Promise.all([refresh(), poll(), syncClock()]);
+  b.disabled = false; b.textContent = isNew ? '새 추천을 받았습니다' : '이미 최신입니다';
+  setTimeout(() => { b.textContent = '지금 새로고침'; }, 2500);
+});
 boot();
