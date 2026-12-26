@@ -100,7 +100,7 @@ function card(c) {
   const go = c.act === 'buy' || c.act === 'small' || c.opts.some((o) => o.st === 'fire');
   return h('a.card' + (c.act === 'rest' ? '.idle' : ''), { href: '#/c/' + c.id, 'data-live': c.id },
     h('div.row', {}, h('b.tk', {}, c.id), h('span.nm', {}, c.name), c.tags.map((t) => h('span.tag', {}, t)), h('span.pt', {}, c.score + '점'), pill(c.act)),
-    quoteBox(c), ladder(c), levels(c), go ? h('p.say', {}, nextLine(c)) : null);
+    quoteBox(c), ladder(c), levels(c), h('p.say', go ? {} : { 'data-f': 'say', hidden: true }, go ? nextLine(c) : null));
 }
 let group = '전체', more = false;
 function rankList() {
@@ -296,6 +296,11 @@ function drawLive() {
       const put = (k, a, b) => setText(f(k), gapText(v.p, a, b));
       put('stop', L.stop); put('buy', ...buyZone(L)); put('tp', L.tp_lo, L.tp_hi);
       if (f('r1')) put('r1', L.r1);
+      const say = f('say'), [a, b] = buyZone(L);         // 매수 가격대인데 사지 않는 이유
+      if (say) {
+        say.hidden = !(v.p >= a && v.p <= b);
+        setText(say, r.act === 'rest' ? `매수 가격대지만 ${r.score}점이라 쉽니다. ${H.rule.wait}점부터 신호를 봅니다.` : '매수 가격대입니다. 반등 신호가 나올 때까지 기다립니다.');
+      }
     }
   });
   if (chart && view.id && view.id !== 'VIX') { const v = quote(H.rank.find((x) => x.id === view.id)); chart.live(v.live ? v.p : undefined); }
