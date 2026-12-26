@@ -70,8 +70,9 @@ main{max-width:1440px;margin:0 auto}
 .act.small{box-shadow:inset 0 0 0 1.5px var(--go);color:var(--ink)}
 .act.wait{box-shadow:inset 0 0 0 1px var(--ink3);color:var(--ink)}
 .act.rest,.act.none{background:var(--raise);color:var(--ink2)}
-.px{font:700 25px/1.2 var(--num)}
-.chg{font:14px var(--num)}
+.pr{margin-top:5px;flex-wrap:wrap}
+.px{font:700 25px/1.2 var(--num);white-space:nowrap}
+.chg{font:14px var(--num);white-space:nowrap}
 .live{margin-left:auto;font-size:12.5px;color:var(--ink2);white-space:nowrap}
 .live i{display:inline-block;width:7px;height:7px;border-radius:50%;background:var(--vix);margin-right:5px}
 .tag{font-size:12px;padding:1px 7px;border-radius:3px;color:var(--ink);box-shadow:inset 0 0 0 1px var(--hot)}
@@ -137,6 +138,8 @@ main{max-width:1440px;margin:0 auto}
 .tf{display:flex;flex:none;background:var(--panel);border-radius:4px}
 .tf button{min-width:46px;height:36px;padding:0 9px;border:0;background:none;color:var(--ink2);font-size:14px;cursor:pointer;border-radius:4px}
 .tf button[aria-pressed=true]{background:var(--ink);color:var(--bg);font-weight:600}
+.zoom button{min-width:40px;font-size:18px;line-height:1}
+@media (hover:none){.zoom{display:none}}
 .sw{flex:none;height:36px;padding:0 11px;border:0;border-radius:4px;background:none;box-shadow:inset 0 0 0 1px var(--line);color:var(--ink3);font-size:13.5px;cursor:pointer}
 .sw[aria-pressed=true]{background:var(--panel);color:var(--ink);box-shadow:none}
 .plot{position:relative;background:var(--panel);border-radius:6px;min-height:320px}
@@ -221,6 +224,7 @@ main{max-width:1440px;margin:0 auto}
   .cols{grid-template-columns:1fr 1fr}
   .stats{grid-template-columns:repeat(9,1fr)}
   .ch-top .live{flex-basis:auto;margin-left:6px}
+  .ch-top .act{order:1}
 }
 @media (min-width:1120px){
   body.split main{display:grid;grid-template-columns:392px minmax(0,1fr)}

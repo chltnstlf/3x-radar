@@ -190,15 +190,36 @@ export class RadarChart {
     this.legends = {};
     this.ro = new ResizeObserver(() => this.settle());
     this.ro.observe(host);
+    this.wheel = (e) => this.onWheel(e);
+    host.addEventListener('wheel', this.wheel, { passive: false });
+  }
+
+  /** 세로 휠은 화면 스크롤, 가로 휠은 차트 이동, Ctrl+휠은 확대·축소 */
+  onWheel(e) {
+    const ts = this.chart?.timeScale(), r = ts?.getVisibleLogicalRange();
+    if (!r) return;
+    if (e.ctrlKey || e.metaKey) { e.preventDefault(); this.zoom(Math.exp(Math.max(-60, Math.min(60, e.deltaY)) * 0.004)); }
+    else if (Math.abs(e.deltaX) > Math.abs(e.deltaY)) {
+      e.preventDefault();
+      const d = e.deltaX / ts.options().barSpacing;
+      ts.setVisibleLogicalRange({ from: r.from + d, to: r.to + d });
+    }
+  }
+  zoom(f) {
+    const ts = this.chart?.timeScale(), r = ts?.getVisibleLogicalRange();
+    if (!r) return;
+    const w = Math.max(20, Math.min(this.n * 1.1, (r.to - r.from) * f));
+    ts.setVisibleLogicalRange({ from: r.to - w, to: r.to });
   }
 
   /** 칸 높이는 차트가 다시 그려진 뒤에 정해지므로 두 프레임 뒤에 이름표를 맞춘다 */
   settle() { requestAnimationFrame(() => requestAnimationFrame(() => this.place())); clearTimeout(this.tm); this.tm = setTimeout(() => this.place(), 160); }
 
-  destroy() { this.chart?.remove(); this.chart = null; this.host.querySelectorAll('.lg').forEach((e) => e.remove()); }
+  clear() { this.chart?.remove(); this.chart = null; this.host.querySelectorAll('.lg').forEach((e) => e.remove()); }
+  destroy() { this.ro.disconnect(); clearTimeout(this.tm); this.host.removeEventListener('wheel', this.wheel); this.clear(); }
 
   build() {
-    this.destroy();
+    this.clear();
     const T = (this.T = theme());
     const chart = (this.chart = L.createChart(this.host, {
       autoSize: true,
@@ -210,7 +231,7 @@ export class RadarChart {
       rightPriceScale: { borderVisible: false, minimumWidth: 54, entireTextOnly: true },
       timeScale: { borderVisible: false, rightOffset: 4, minBarSpacing: 1.2, lockVisibleTimeRangeOnResize: true, tickMarkFormatter: tick },
       crosshair: { mode: L.CrosshairMode.Normal, vertLine: { color: T.ink3, labelBackgroundColor: T.ink3 }, horzLine: { color: T.ink3, labelBackgroundColor: T.ink3 } },
-      handleScroll: { vertTouchDrag: false },
+      handleScroll: { vertTouchDrag: false, mouseWheel: false }, handleScale: { mouseWheel: false },
       localization: { locale: 'ko-KR' },
     }));
     const line = (color, pane, o = {}) => chart.addSeries(L.LineSeries, { color, lineWidth: 1.5, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false, ...o }, pane);

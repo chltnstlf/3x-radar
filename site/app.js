@@ -90,7 +90,7 @@ const nextLine = (c) => {
 function card(c) {
   return h('a.card' + (c.act === 'rest' ? '.idle' : ''), { href: '#/c/' + c.id },
     h('div.row', {}, h('b.tk', {}, c.id), h('span.nm', {}, c.name), c.tags.map((t) => h('span.tag', {}, t)), pill(c.act)),
-    h('div.row', { style: 'margin-top:5px' }, h('b.px', {}, price(c.price)), h('span.chg.' + dir(c.chg), {}, sgn(c.chg)), h('span.live', { 'data-live': c.id })),
+    h('div.row.pr', {}, h('b.px', {}, price(c.price)), h('span.chg.' + dir(c.chg), {}, sgn(c.chg)), h('span.live', { 'data-live': c.id })),
     ladder(c),
     h('div.sc', {}, h('b', {}, c.score + '점'), meter(c.score), h('small', {}, `${H.rule.buy}점부터 매수`)),
     h('p.say', {}, nextLine(c)), pastLine(c));
@@ -150,7 +150,7 @@ async function pollLive() {
 function drawLive() {
   document.querySelectorAll('[data-live]').forEach((e) => {
     const v = live[e.dataset.live];
-    e.replaceChildren(...(v ? [h('i'), v.est ? '24시간 환산 ' : '24시간 ', num(price(v.p)), ' ', num(sgn(v.ch, 1), dir(v.ch))] : []));
+    e.replaceChildren(...(v ? [h('i'), v.est ? '24시간 약 ' : '24시간 ', num(price(v.p)), ' ', num(sgn(v.ch, 1), dir(v.ch))] : []));
   });
   if (chart && view.id) chart.live(live[view.id]?.p);
 }
@@ -187,13 +187,15 @@ async function drawChart(id, tf) {
         h('option', { value: '' }, '다른 종목'), groups.map((g) => h('optgroup', { label: g }, rest.filter((x) => x.g === g).map((x) => h('option', { value: x.id, selected: x.id === id }, `${x.id} ${x.name}`)))))),
     h('div.ch-top', {}, h('b.tk', {}, id), h('span.nm', {}, r.name), h('b.px', {}, price(r.price)), h('span.chg.' + dir(r.chg), {}, sgn(r.chg)), r.act ? pill(r.act) : null, h('span.live', { 'data-live': id })),
     h('div.ctl', {}, h('div.tf', { role: 'group', 'aria-label': '봉 간격' }, tfs.map(([k, n]) => h('button', { type: 'button', 'aria-pressed': String(k === tf), onclick: () => (location.hash = `#/c/${id}/${k}`) }, n))),
+      h('div.tf.zoom', { role: 'group', 'aria-label': '확대와 축소' }, [['−', '축소', 1.35], ['+', '확대', 0.74]].map(([s, n, f]) => h('button', { type: 'button', 'aria-label': n, title: n, onclick: () => chart?.zoom(f) }, s))),
       sw.map(([k, n]) => h('button.sw', { type: 'button', 'aria-pressed': String(!off.has(k)), onclick: (v) => {
         const on = chart.toggle(k); v.currentTarget.setAttribute('aria-pressed', String(on));
         on ? off.delete(k) : off.add(k); store.set('off', [...off]);
       } }, n))),
     plot,
     h('div.key', {}, h('span', {}, h('i', { style: 'background:var(--go)' }), '극단 공포, 매수 점검'), h('span', {}, h('i', { style: 'background:var(--hot)' }), '극단 과열, 경계'),
-      isVix ? null : [h('span', {}, h('i', { style: 'background:var(--vix);opacity:.5' }), 'VIX 20 이상 배경'), 'dw'.includes(tf) ? h('span', {}, `초록 화살표는 점수가 ${H.rule.buy}점을 넘은 날`) : null], tf === 'm' || tf === 'h' ? h('span', {}, '한국시간. 점수와 심리지표는 전날 종가 기준') : null),
+      isVix ? null : [h('span', {}, h('i', { style: 'background:var(--vix);opacity:.5' }), 'VIX 20 이상 배경'), 'dw'.includes(tf) ? h('span', {}, `초록 화살표는 점수가 ${H.rule.buy}점을 넘은 날`) : null], tf === 'm' || tf === 'h' ? h('span', {}, '한국시간. 점수와 심리지표는 전날 종가 기준') : null,
+      r.live ? h('span', {}, h('i', { style: 'background:var(--vix);border-radius:50%' }), r.lx === 1 ? '24시간 선물 시세' : `24시간 추정가. ${r.live.replace('USDT', '')} 선물 등락률의 ${r.lx}배`) : null),
     h('div', { id: 'detail' }, isVix ? h('p.cap', {}, '자세한 해석은 ', h('a', { href: '#/vix', style: 'text-decoration:underline' }, 'VIX 화면'), '에 있습니다.') : detail(r)));
   drawLive();
   try {
