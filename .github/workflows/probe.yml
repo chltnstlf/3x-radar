@@ -1,0 +1,28 @@
+name: probe
+on:
+  push:
+    branches: [main]
+    paths: ['dev/**']
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  probe:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: {python-version: '3.12'}
+      - run: pip install yfinance pandas requests lxml xlrd curl_cffi
+      - run: python dev/probe.py
+      - name: save raw data to a branch
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout --orphan dev-data
+          git rm -rfq --cached .
+          tar czf raw.tgz raw
+          git add -f raw.tgz raw/report.json
+          git commit -qm "raw data"
+          git push -f origin dev-data
