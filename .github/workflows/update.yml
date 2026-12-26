@@ -1,0 +1,74 @@
+name: 시세 갱신과 배포
+
+on:
+  push:
+    branches: [main]
+    paths-ignore: ['log/**', '**.md']
+  schedule:                               # UTC 기준. 한국시간은 9시간 뒤
+    - cron: '7,22,37,52 13-21 * * 1-5'    # 미국 장중 15분마다
+    - cron: '11 22,23 * * 1-5'            # 한국 아침 7시, 8시
+    - cron: '20 3 * * 2-6'                # CBOE 확정값과 AAII 반영
+  workflow_dispatch:
+
+permissions:
+  contents: write                         # 추천 기록(log/signals.csv) 저장
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  update:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.13'
+          cache: pip
+      - run: pip install -q -r requirements.txt
+      - uses: actions/cache@v6            # AAII, FRED는 3시간마다만 새로 받음
+        with:
+          path: .cache
+          key: slow-${{ github.run_id }}
+          restore-keys: slow-
+
+      - name: 수집과 계산
+        id: run
+        run: |
+          for n in 1 2 3; do
+            if python update.py; then echo "ok=1" >> "$GITHUB_OUTPUT"; exit 0; fi
+            echo "::warning::${n}번째 시도 실패"
+            sleep 40
+          done
+          h=$(date -u +%-H)
+          # 장중 실패는 15분 뒤 다시 실행되므로 넘어가고, 마감 뒤 실패만 메일로 알림
+          if [ "$GITHUB_EVENT_NAME" = schedule ] && [ "$h" -ge 13 ] && [ "$h" -lt 22 ]; then exit 0; fi
+          exit 1
+
+      - name: 추천 기록 저장
+        if: steps.run.outputs.ok == '1'
+        run: |
+          [ -d log ] || exit 0
+          git add log
+          git diff --cached --quiet && exit 0
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -qm "추천 기록 $(tail -1 log/signals.csv | cut -d, -f1)"
+          { git pull -q --rebase && git push -q; } || echo "::warning::기록은 다음 실행에서 다시 저장"
+
+      - uses: actions/configure-pages@v6
+        if: steps.run.outputs.ok == '1'
+      - uses: actions/upload-pages-artifact@v5
+        if: steps.run.outputs.ok == '1'
+        with:
+          path: site
+      - uses: actions/deploy-pages@v5
+        id: deploy
+        if: steps.run.outputs.ok == '1'

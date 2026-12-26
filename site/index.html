@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>3X 레이더</title>
+<meta name="description" content="SOXL, TQQQ, GDXU 추천 신호와 VIX 분석 차트">
+<meta name="theme-color" content="#101923">
+<meta property="og:title" content="3X 레이더">
+<meta property="og:description" content="SOXL, TQQQ, GDXU 추천 신호와 VIX 분석 차트">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<script>
+try{const t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t;}catch(e){}
+</script>
+<link rel="stylesheet" href="fonts/fonts.css">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header class="bar">
+  <a class="mark" href="#/"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 21A9 9 0 0 1 3 12M12 17a5 5 0 0 1-5-5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" opacity=".55"/><path d="M12 12 19 5" stroke="var(--vix)" stroke-width="2" stroke-linecap="round"/><path d="M21 12a9 9 0 0 0-9-9" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><circle cx="12" cy="12" r="2" fill="currentColor"/></svg>3X 레이더</a>
+  <nav class="tabs" aria-label="화면">
+    <a href="#/" data-tab="home">추천</a><a href="#/c/SOXL" data-tab="chart">차트</a><a href="#/vix" data-tab="vix">VIX</a><a href="#/ind" data-tab="ind">지표</a><a href="#/rec" data-tab="rec">성적</a>
+  </nav>
+  <span class="asof" id="asof"></span>
+  <button class="icon" id="theme" type="button" aria-label="밝은 화면과 어두운 화면 바꾸기"><svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z" fill="currentColor"/></svg></button>
+</header>
+<main id="main">
+  <section id="v-home" class="view"></section>
+  <section id="v-chart" class="view" hidden></section>
+  <section id="v-vix" class="view duo" hidden></section>
+  <section id="v-ind" class="view duo" hidden></section>
+  <section id="v-rec" class="view duo" hidden></section>
+</main>
+<footer class="foot">
+  <p>정해 둔 규칙으로 계산한 참고 신호입니다. 투자 조언이 아니며, 3배 상품은 하루에 30% 넘게 빠질 수 있습니다.</p>
+  <p>자료 Yahoo Finance, Cboe, CNN, AAII, FRED, 바이낸스 선물. 차트 <a href="https://www.tradingview.com/" rel="noopener">TradingView Lightweight Charts™</a> © TradingView, Inc. <a href="https://github.com/chltnstlf/3x-radar" rel="noopener">코드와 점수표</a></p>
+</footer>
+<noscript>자바스크립트를 켜야 차트가 보입니다.</noscript>
+<script type="module" src="app.js"></script>
+</body>
+</html>
