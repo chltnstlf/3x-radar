@@ -193,7 +193,7 @@ async function drawChart(id, tf) {
         on ? off.delete(k) : off.add(k); store.set('off', [...off]);
       } }, n))),
     plot,
-    h('div.key', {}, h('span', {}, h('i', { style: 'background:var(--go)' }), '극단 공포, 매수 점검'), h('span', {}, h('i', { style: 'background:var(--hot)' }), '극단 과열, 경계'),
+    h('div.key', {}, h('span', {}, h('i', { style: 'background:var(--go)' }), isVix ? '극단 공포' : '극단 공포, 거시 순풍'), h('span', {}, h('i', { style: 'background:var(--hot)' }), isVix ? '극단 과열' : '극단 과열, 거시 역풍'),
       isVix ? null : [h('span', {}, h('i', { style: 'background:var(--vix);opacity:.5' }), 'VIX 20 이상 배경'), 'dw'.includes(tf) ? h('span', {}, `초록 화살표는 점수가 ${H.rule.buy}점을 넘은 날`) : null], tf === 'm' || tf === 'h' ? h('span', {}, '한국시간. 점수와 심리지표는 전날 종가 기준') : null,
       r.live ? h('span', {}, h('i', { style: 'background:var(--vix);border-radius:50%' }), r.lx === 1 ? '24시간 선물 시세' : `24시간 추정가. ${r.live.replace('USDT', '')} 선물 등락률의 ${r.lx}배`) : null),
     h('div', { id: 'detail' }, isVix ? h('p.cap', {}, '자세한 해석은 ', h('a', { href: '#/vix', style: 'text-decoration:underline' }, 'VIX 화면'), '에 있습니다.') : detail(r)));
@@ -398,7 +398,12 @@ function drawAsof() {
   $('#asof').textContent = H.open ? `장중 ${u.getHours()}:${mm}` : `${+H.asof.slice(5, 7)}월 ${+H.asof.slice(8)}일 종가`;
   $('#asof').title = '갱신 ' + u.toLocaleString('ko-KR');
 }
+function barColor() {
+  const c = getComputedStyle(document.documentElement).getPropertyValue('--bg').trim();
+  document.querySelectorAll('meta[name=theme-color]').forEach((m) => (m.content = c));
+}
 async function boot() {
+  barColor();
   try {
     H = await load('home.json', true);
   } catch (e) { console.error(e); failed($('#v-home'), boot); return; }
@@ -408,7 +413,7 @@ $('#theme').addEventListener('click', () => {
   const r = document.documentElement, cur = r.dataset.theme || (matchMedia('(prefers-color-scheme:light)').matches ? 'light' : 'dark');
   r.dataset.theme = cur === 'dark' ? 'light' : 'dark';
   try { localStorage.setItem('theme', r.dataset.theme); } catch { /* 저장 안 됨 */ }
-  $('meta[name=theme-color]').content = getComputedStyle(r).getPropertyValue('--bg').trim();
+  barColor();
   if (view.id) drawChart(view.id, view.tf);
 });
 addEventListener('hashchange', route);

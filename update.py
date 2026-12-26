@@ -73,14 +73,15 @@ def chart_daily(d, n=760):
     x = d.tail(n)
     return dict(t=days(x.index), o=arr(x["Open"]), h=arr(x["High"]), l=arr(x["Low"]), c=arr(x["Close"]), v=arr(x["Volume"], 0),
                 m5=arr(x["m5"]), m20=arr(x["m20"]), m60=arr(x["m60"]), m200=arr(x["m200"]), bu=arr(x["bu"]), bl=arr(x["bl"]),
-                rsi=arr(x["rsi"], 1), fear=arr(x["fear"], 1), score=arr(x["score"], 0) if "score" in x else [None] * len(x))
+                rsi=arr(x["rsi"], 1), fear=arr(x["fear"], 1), score=arr(x["score"], 0) if "score" in x else [None] * len(x),
+                wd=arr(x["wind"], 0) if "wind" in x else None)
 
 
 def weekly(d):
     g = d.groupby(d.index.to_period("W-FRI"))
     w = g.agg(Open=("Open", "first"), High=("High", "max"), Low=("Low", "min"), Close=("Close", "last"), Volume=("Volume", "sum"))
     w.index = pd.DatetimeIndex(g.apply(lambda x: x.index[-1]).to_numpy())
-    for c in ("fear", "score"):
+    for c in ("fear", "score", "wind"):
         if c in d:
             w[c] = d[c].reindex(w.index)
     return w
@@ -112,7 +113,7 @@ def chart_intraday(bars, vix_bars, d, m, minutes):
     x = x.tail(420 if minutes == 60 else 520)
     day = pd.DatetimeIndex(x.index.tz_localize(None).normalize())
     prev = E.align_df(m, d.index).shift(1).reindex(day, method="ffill")
-    sc = d["score"].shift(1).reindex(day, method="ffill")
+    sc, wd = (d[k].shift(1).reindex(day, method="ffill") for k in ("score", "wind"))
     t = [int(v.timestamp()) for v in x.index]
     v = vix_bars.reindex(x.index, method="ffill") if vix_bars is not None else prev["vix"].set_axis(x.index)
     prev = prev.set_axis(x.index)
@@ -120,7 +121,7 @@ def chart_intraday(bars, vix_bars, d, m, minutes):
     col["vix"] = arr(v, 2)
     return dict(t=t, o=arr(x["Open"]), h=arr(x["High"]), l=arr(x["Low"]), c=arr(x["Close"]), v=arr(x["Volume"], 0),
                 m5=arr(x["m5"]), m20=arr(x["m20"]), m60=arr(x["m60"]), m200=arr(x["m200"]), bu=arr(x["bu"]), bl=arr(x["bl"]),
-                rsi=arr(x["rsi"], 1), fear=arr(x["fear"], 1), score=arr(sc, 0), mk=col)
+                rsi=arr(x["rsi"], 1), fear=arr(x["fear"], 1), score=arr(sc, 0), wd=arr(wd, 0), mk=col)
 
 
 # ── 화면에 쓰는 문장·숫자 ──────────────────────────────────────────────

@@ -136,7 +136,7 @@ def frame(df, base, m, kind="growth", vol="vix"):
     d["p_wind"] = (f["wind"] - 1.5) * W["wind"]
     raw = C.SCORE_BASE + d[["p_vix", "p_sent", "p_trend", "p_osc", "p_wind"]].sum(axis=1)
     d["score"] = raw.clip(0, 100).where(b200.notna())
-    d["base"], d["base200"] = b, b200
+    d["base"], d["base200"], d["wind"] = b, b200, f["wind"]
     return d, f
 
 

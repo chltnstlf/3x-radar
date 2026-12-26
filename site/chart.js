@@ -2,8 +2,9 @@
 import * as L from './lib/lightweight-charts.mjs';
 
 export const ROWS = [['fg', '공포탐욕'], ['pc', '풋콜'], ['vix', 'VIX'], ['vxn', 'VXN'], ['aaii', 'AAII'], ['rsi', 'S&P RSI']];
+const WIND = { 3: -2, 2: -1, 1: 1, 0: 2 };   // 거시 순풍 개수 → 띠 색 (순풍 초록, 역풍 주황)
 export const PANES = [
-  ['price', '가격', 300], ['vix', 'VIX', 96], ['strip', '지표 띠', 104], ['fear', '공포지수', 88], ['rsi', 'RSI', 74], ['score', '점수', 78],
+  ['price', '가격', 300], ['vix', 'VIX', 96], ['strip', '지표 띠', 118], ['fear', '공포지수', 88], ['rsi', 'RSI', 74], ['score', '점수', 78],
 ];
 const KST = 9 * 3600;
 
@@ -129,9 +130,9 @@ class Invert {
   }
 }
 
-/* ── 지표 띠: 여섯 심리지표를 날짜별 칸으로 ── */
+/* ── 지표 띠: 심리지표 여섯 개와 거시 바람을 날짜별 칸으로 ── */
 class Strip {
-  constructor(t) { this.t = t; }
+  constructor(t, rows) { this.t = t; this.rows = rows; }
   priceValueBuilder() { return [0, 1]; }
   isWhitespace(d) { return d.s === undefined; }
   defaultOptions() { return { ...L.customSeriesDefaultOptions, lastValueVisible: false, priceLineVisible: false }; }
@@ -141,7 +142,7 @@ class Strip {
     const d = this.d, T = this.t;
     if (!d?.visibleRange) return;
     target.useBitmapCoordinateSpace(({ context: c, bitmapSize: b, horizontalPixelRatio: h, verticalPixelRatio: v }) => {
-      const top = 8 * v, gap = Math.max(1, Math.round(2 * v)), rh = (b.height - top - 2 * v) / ROWS.length;
+      const top = 8 * v, gap = Math.max(1, Math.round(2 * v)), rh = (b.height - top - 2 * v) / this.rows.length;
       const w = d.barSpacing * h, inset = d.barSpacing > 7 ? Math.max(1, Math.round(h)) : 0;
       const fill = { '-2': T.go, '-1': alpha(T.go, 0.26), 0: alpha(T.ink3, 0.13), 1: alpha(T.hot, 0.28), 2: T.hot };
       for (let i = d.visibleRange.from; i < d.visibleRange.to; i++) {
@@ -159,7 +160,7 @@ class Strip {
       }
       c.font = `${Math.round(10 * v)}px "Plex KR", sans-serif`;
       c.textBaseline = 'middle';
-      ROWS.forEach(([, name], r) => {
+      this.rows.forEach(([, name], r) => {
         const y = top + r * rh + (rh - gap) / 2, tw = c.measureText(name).width;
         c.fillStyle = alpha(T.panel, 0.86);
         c.fillRect(0, Math.round(top + r * rh), tw + 10 * h, Math.round(rh - gap));
@@ -257,7 +258,7 @@ export class RadarChart {
     S.vix = line(T.vix, 1, { lineWidth: 2, lastValueVisible: true, priceFormat: { type: 'price', precision: 1, minMove: 0.1 } });
     S.vix.attachPrimitive(this.inv);
     ref(S.vix, 20); ref(S.vix, 30);
-    S.strip = chart.addCustomSeries(new Strip(T), { priceScaleId: 'strip' }, 2);
+    S.strip = chart.addCustomSeries(new Strip(T, this.rows), { priceScaleId: 'strip' }, 2);
     chart.priceScale('strip', 2).applyOptions({ visible: false });
     const whole = { type: 'custom', formatter: (x) => x.toFixed(0), minMove: 1 };
     S.fg = line(T.ink2, 3, { lineWidth: 1, priceFormat: whole, ...range(0, 100) });
@@ -282,6 +283,7 @@ export class RadarChart {
   /** d: 종목 자료, mk: 같은 길이로 맞춘 시장 자료, info: 지지·저항과 표시 정보 */
   load(d, mk, info) {
     this.d = d; this.mk = mk; this.info = info;
+    this.rows = d.wd ? [...ROWS, ['wind', '거시 바람']] : ROWS;
     this.build();
     const { S, T } = this, n = (this.n = d.t.length), intra = typeof d.t[0] === 'number';
     const t = d.t.map((x) => (intra ? x + KST : x));
@@ -296,7 +298,7 @@ export class RadarChart {
     S.vix.setData(ser(mk.vix)); S.vix3.setData(ser(mk.vix3));
     this.inv.set(mk.vix, mk.vix3, T.vix);
     const cnt = (i, v) => ROWS.reduce((a, [k]) => a + (mk.st[k][i] === v), 0);
-    S.strip.setData(t.map((time, i) => ({ time, s: ROWS.map(([k]) => mk.st[k][i]), f: cnt(i, -2), g: cnt(i, 2) })));
+    S.strip.setData(t.map((time, i) => ({ time, s: this.rows.map(([k]) => (k === 'wind' ? WIND[d.wd[i]] ?? null : mk.st[k][i])), f: cnt(i, -2), g: cnt(i, 2) })));
     S.fear.setData(ser(d.fear)); S.fg.setData(ser(mk.fg));
     S.rsi.setData(ser(d.rsi)); S.score.setData(ser(d.score));
     this.lines = [];
